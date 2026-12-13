@@ -223,6 +223,11 @@ def draw():
     ellipse(862, 868, 26, 12, TUB_DARK)
 
     # --- the cherry, mid-cannonball (the one actor) ---------------------
+    # soft landing shadow on the cream, directly under the cherry,
+    # so the drop target reads even at thumbnail size
+    ellipse(530, 694, 118, 20, INK, 64)
+    ellipse(530, 692, 78, 13, INK, 52)
+
     # motion arcs trailing from the board
     arc(560, 500, 210, 150, math.pi * 1.05, math.pi * 1.55, 9, WHITE, 150)
     arc(560, 500, 262, 192, math.pi * 1.08, math.pi * 1.48, 7, WHITE, 100)
@@ -240,6 +245,10 @@ def draw():
 
     ellipse(cx, cy, r, r * 0.96, CHERRY)
     ellipse(cx, cy + 34, r * 0.82, r * 0.62, CHERRY_DARK, 90)
+    # warm rim light on the bulb side, separating the cherry
+    # from the dark interior when the image shrinks
+    arc(cx, cy, r - 6, r * 0.96 - 6, math.pi * 0.78, math.pi * 1.28,
+        11, CHERRY_LIGHT, 210)
     ellipse(cx - 44, cy - 52, 34, 22, CHERRY_LIGHT)
     ellipse(cx - 56, cy - 62, 14, 9, WHITE)
     # stem and leaf streaming upward
