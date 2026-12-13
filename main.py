@@ -1,14 +1,13 @@
-"""One Image: The Fridge at 3 A.M. — "Caught Frosting-Handed".
+"""One Image: The Fridge at 3 A.M. — "Cannonball at 3 A.M.".
 
-A deterministic, standard-library-only program that draws one 1024x1024
-PNG: inside a dark fridge lit by its bulb, a big cake is missing a slice,
-a trail of pink frosting footprints crosses the shelf, and the cheese
-wedge at the end of the trail stands with frosting smeared round its
-mouth and both arms up, while the milk carton points at it and the eggs
-gasp. The story reads at thumbnail size with no words.
+A deterministic, standard-library-only program that draws one
+1024x1024 PNG: inside a dark fridge lit by its bulb, a single cherry
+has climbed a spoon diving board and is mid-cannonball into a huge
+open tub of ice cream, splash crown waiting below, clock at 3:00.
+One actor, one story, no words — readable at thumbnail size.
 
-The image is rasterised by hand (supersampled shapes, box downsample)
-and encoded as a PNG with zlib/struct, so it runs anywhere Python does.
+The image is rasterised by hand (supersampled shapes, box
+downsample) and encoded as a PNG with zlib/struct.
 """
 
 import math
@@ -17,33 +16,35 @@ import struct
 import zlib
 
 W = H = 1024
-SS = 2  # supersampling factor for anti-aliased edges
+SS = 2
 CW, CH = W * SS, H * SS
 
-# Palette
-NAVY = (10, 14, 38)
-WALL = (196, 226, 232)
-WALL_DARK = (150, 196, 210)
-SHELF = (232, 244, 246)
-SHELF_EDGE = (120, 170, 188)
-BULB = (255, 224, 130)
-GLOW = (255, 240, 180)
-INK = (32, 34, 58)
+# Palette: deep night fridge, one warm bulb, loud focal colours.
+NIGHT = (8, 12, 34)
+WALL = (22, 44, 74)
+WALL_LOW = (16, 34, 60)
+SHELF = (44, 78, 112)
+SHELF_EDGE = (96, 150, 190)
+BULB = (255, 222, 120)
+GLOW = (255, 238, 170)
+INK = (18, 20, 44)
 WHITE = (255, 255, 255)
-CAKE_PINK = (244, 128, 164)
-CAKE_DEEP = (214, 84, 128)
-CREAM = (255, 243, 214)
-SPONGE = (250, 214, 150)
-CHERRY = (198, 30, 58)
-CHEESE = (250, 190, 60)
-CHEESE_DARK = (226, 158, 34)
-MILK_BLUE = (70, 130, 200)
-CARROT = (240, 120, 40)
-GREEN = (70, 170, 90)
-EGG = (255, 250, 238)
-JAR = (120, 190, 120)
+CHERRY = (216, 26, 60)
+CHERRY_DARK = (168, 14, 44)
+CHERRY_LIGHT = (255, 120, 140)
+STEM = (70, 44, 26)
+LEAF = (52, 178, 92)
+TUB = (244, 114, 164)
+TUB_DARK = (206, 76, 130)
+TUB_STRIPE = (255, 214, 230)
+CREAM = (255, 240, 214)
+MINT = (150, 230, 190)
+SPOON = (196, 214, 228)
+SPOON_DARK = (130, 156, 180)
+JAR = (36, 64, 96)
+JAR_LID = (24, 40, 66)
 
-canvas = bytearray(bytes(NAVY) * (CW * CH))
+canvas = bytearray(bytes(NIGHT) * (CW * CH))
 
 
 def _blend(x, y, color, alpha):
@@ -60,6 +61,8 @@ def _blend(x, y, color, alpha):
 def rect(x0, y0, x1, y1, color, alpha=255):
     x0, y0 = max(0, int(x0 * SS)), max(0, int(y0 * SS))
     x1, y1 = min(CW, int(x1 * SS)), min(CH, int(y1 * SS))
+    if x1 <= x0 or y1 <= y0:
+        return
     if alpha >= 255:
         row = bytes(color) * (x1 - x0)
         for y in range(y0, y1):
@@ -81,7 +84,7 @@ def ellipse(cx, cy, rx, ry, color, alpha=255):
         half = rx * math.sqrt(1 - dy * dy)
         xa, xb = int((cx - half) * SS), int((cx + half) * SS)
         if alpha >= 255:
-            row = bytes(color) * (xb - xa)
+            row = bytes(color) * max(0, xb - xa)
             i = (y * CW + xa) * 3
             canvas[i:i + len(row)] = row
         else:
@@ -121,6 +124,17 @@ def line(x0, y0, x1, y1, width, color, alpha=255):
                 width / 2, width / 2, color, alpha)
 
 
+def arc(cx, cy, rx, ry, a0, a1, width, color, alpha=255):
+    steps = 60
+    prev = None
+    for s in range(steps + 1):
+        a = a0 + (a1 - a0) * s / steps
+        p = (cx + rx * math.cos(a), cy + ry * math.sin(a))
+        if prev:
+            line(prev[0], prev[1], p[0], p[1], width, color, alpha)
+        prev = p
+
+
 def rounded_rect(x0, y0, x1, y1, r, color, alpha=255):
     rect(x0 + r, y0, x1 - r, y1, color, alpha)
     rect(x0, y0 + r, x1, y1 - r, color, alpha)
@@ -129,201 +143,121 @@ def rounded_rect(x0, y0, x1, y1, r, color, alpha=255):
         ellipse(cx, cy, r, r, color, alpha)
 
 
-def outline_ellipse(cx, cy, rx, ry, width, color):
-    steps = 90
-    prev = None
-    for s in range(steps + 1):
-        a = 2 * math.pi * s / steps
-        p = (cx + rx * math.cos(a), cy + ry * math.sin(a))
-        if prev:
-            line(prev[0], prev[1], p[0], p[1], width, color)
-        prev = p
-
-
-def eyes(cx, cy, gap, r, look_x=0, look_y=0, wide=False):
-    for sgn in (-1, 1):
-        ex = cx + sgn * gap
-        ellipse(ex, cy, r, r * (1.25 if wide else 1.1), WHITE)
-        ellipse(ex + look_x, cy + look_y, r * 0.45, r * 0.5, INK)
-        ellipse(ex + look_x + r * 0.15, cy + look_y - r * 0.18,
-                r * 0.14, r * 0.14, WHITE)
-
-
 def draw():
-    # --- fridge interior -------------------------------------------------
-    rounded_rect(46, 30, 978, 994, 42, WALL_DARK)          # door frame
-    rounded_rect(78, 62, 946, 962, 30, WALL)               # inner wall
-    # night pressing in at the very corners only
-    ellipse(70, 70, 150, 110, NAVY, 55)
-    ellipse(954, 70, 150, 110, NAVY, 55)
+    # --- dark fridge interior -------------------------------------------
+    rounded_rect(36, 24, 988, 1000, 46, (52, 92, 132))     # door frame
+    rounded_rect(70, 58, 954, 966, 34, WALL)               # inner wall
+    rect(70, 700, 954, 966, WALL_LOW)                      # darker low wall
 
-    # bulb + glow, top centre
-    for gr, ga in ((360, 26), (300, 34), (240, 44), (180, 56), (125, 70)):
-        ellipse(512, 140, gr, gr * 0.68, GLOW, ga)
-    rect(492, 62, 532, 96, INK)
-    ellipse(512, 128, 46, 52, BULB)
-    ellipse(496, 112, 15, 20, WHITE)
-    for ang in (-0.9, -0.45, 0.45, 0.9):
-        line(512 + 70 * math.sin(ang), 128 + 60 * math.cos(ang),
-             512 + 130 * math.sin(ang), 128 + 120 * math.cos(ang),
-             7, BULB, 160)
+    # bulb top-left + warm glow cone against the dark
+    for gr, ga in ((330, 12), (260, 18), (195, 26), (135, 38)):
+        ellipse(210, 150, gr, gr * 0.72, GLOW, ga)
+    polygon([(210, 170), (60, 720), (760, 720)], GLOW, 14)
+    rect(188, 58, 232, 96, INK)
+    ellipse(210, 140, 48, 54, BULB)
+    ellipse(194, 122, 15, 20, WHITE)
+    for ang in (-0.85, -0.4, 0.4, 0.85):
+        line(210 + 72 * math.sin(ang), 140 + 62 * math.cos(ang),
+             210 + 128 * math.sin(ang), 140 + 118 * math.cos(ang),
+             8, BULB, 170)
 
-    # clock showing 3:00, top right
-    ellipse(852, 168, 52, 52, WHITE)
-    outline_ellipse(852, 168, 52, 52, 7, INK)
-    line(852, 168, 852, 132, 8, INK)       # minute hand up
-    line(852, 168, 882, 168, 8, INK)       # hour hand at 3
-    ellipse(852, 168, 7, 7, CHERRY)
+    # clock at 3:00, top right, big enough for a thumbnail
+    ellipse(836, 168, 74, 74, WHITE)
+    arc(836, 168, 74, 74, 0, 2 * math.pi, 10, INK)
+    line(836, 168, 836, 118, 11, INK)      # minute hand up
+    line(836, 168, 880, 168, 11, INK)      # hour hand at 3
+    ellipse(836, 168, 9, 9, CHERRY)
 
-    # back shelf with sleepy jars (quiet background cast)
-    rect(110, 330, 914, 348, SHELF)
-    rect(110, 348, 914, 358, SHELF_EDGE)
-    for jx, jc in ((180, JAR), (262, (240, 170, 80)), (700, (200, 120, 200))):
-        rounded_rect(jx - 34, 238, jx + 34, 330, 12, jc)
-        rect(jx - 38, 224, jx + 38, 242, INK)
-        line(jx - 16, 286, jx + 16, 286, 6, INK)          # closed eyes
-    # a bottle lying low, label blank
-    rounded_rect(770, 252, 838, 330, 14, (90, 160, 220))
-    rect(792, 222, 816, 254, (90, 160, 220))
-    rect(788, 210, 820, 224, CHERRY)
+    # quiet background: two faceless jars asleep on a high shelf
+    rect(96, 330, 928, 346, SHELF)
+    rect(96, 346, 928, 356, SHELF_EDGE)
+    for jx in (700, 800):
+        rounded_rect(jx - 36, 244, jx + 36, 330, 12, JAR)
+        rect(jx - 40, 228, jx + 40, 248, JAR_LID)
+    # main shelf the tub stands on
+    rect(84, 896, 940, 918, SHELF)
+    rect(84, 918, 940, 932, SHELF_EDGE)
 
-    # main shelf the story happens on
-    rect(96, 742, 928, 766, SHELF)
-    rect(96, 766, 928, 782, SHELF_EDGE)
-    rect(96, 782, 928, 962, WALL_DARK, 120)
-    # lower shelf the witnesses stand on
-    rect(96, 946, 928, 962, SHELF)
+    # --- spoon diving board from the left -------------------------------
+    # handle wedged on the high shelf, bowl of the spoon as the board
+    polygon([(96, 336), (408, 446), (400, 478), (96, 388)], SPOON_DARK)
+    polygon([(96, 328), (408, 438), (400, 466), (96, 374)], SPOON)
+    ellipse(452, 458, 82, 34, SPOON)
+    ellipse(452, 450, 64, 24, SPOON_DARK)
+    ellipse(452, 446, 48, 16, (222, 234, 244))
+    # wet footprints along the board: it climbed up here
+    for fx, fy in ((190, 350), (272, 380), (352, 408)):
+        ellipse(fx, fy, 17, 9, CHERRY_LIGHT, 200)
 
-    # --- the cake, missing a slice (left, the victim) --------------------
-    ellipse(300, 748, 196, 34, (170, 205, 220))            # plate shadow
-    ellipse(300, 738, 196, 32, WHITE)                      # plate
-    ellipse(300, 734, 168, 26, (214, 232, 238))
-    # cake body: layered cylinder
-    rect(150, 560, 450, 726, CAKE_PINK)
-    ellipse(300, 726, 150, 30, CAKE_PINK)
-    rect(150, 612, 450, 640, CREAM)                        # cream layer
-    rect(150, 668, 450, 692, CAKE_DEEP)
-    ellipse(300, 560, 150, 34, CAKE_PINK)                  # top
-    ellipse(300, 556, 132, 28, (252, 168, 196))
-    # dripping icing down the front
-    for dx, dl in ((-120, 34), (-70, 52), (-18, 30), (36, 48), (88, 32)):
-        ellipse(300 + dx, 566 + dl / 2, 17, dl / 2 + 12, CREAM)
-    # the missing slice: the wedge is GONE — plate shows through, with
-    # crumbs and a frosting smear where the slice used to sit
-    polygon([(300, 548), (452, 600), (452, 742), (300, 730)], WALL)
-    polygon([(372, 700), (452, 712), (452, 742), (372, 730)], NAVY, 30)
-    # cut faces of the remaining cake (sponge + layers, in profile)
-    polygon([(300, 548), (372, 574), (372, 730), (300, 730)], SPONGE)
-    polygon([(300, 606), (372, 624), (372, 652), (300, 640)], CREAM)
-    polygon([(300, 548), (372, 574), (372, 592), (300, 572)], CAKE_PINK)
-    line(300, 548, 372, 574, 6, CAKE_DEEP)
-    line(372, 574, 372, 730, 6, CAKE_DEEP)
-    # empty plate where the slice sat: smear + crumbs
-    ellipse(428, 736, 46, 12, CAKE_PINK, 170)
-    for cx, cy in ((402, 722), (438, 714), (462, 728), (420, 706)):
-        ellipse(cx, cy, 7, 6, SPONGE)
-    # cherries that survived
-    for cx, cy in ((205, 540), (268, 528), (330, 540)):
-        ellipse(cx, cy, 19, 19, CHERRY)
-        ellipse(cx - 6, cy - 7, 6, 6, WHITE)
-        line(cx, cy - 16, cx + 12, cy - 34, 5, GREEN)
-    # cake's shocked face, staring at the gap
-    eyes(238, 648, 30, 17, look_x=7, wide=True)
-    ellipse(238, 692, 13, 17, INK)                         # open mouth
-    line(196, 616, 222, 626, 7, INK)                       # brows
-    line(280, 616, 254, 626, 7, INK)
+    # --- the huge open ice-cream tub (the pool) -------------------------
+    polygon([(252, 700), (808, 700), (788, 896), (272, 896)], TUB)
+    polygon([(252, 700), (808, 700), (804, 748), (256, 748)], TUB_DARK)
+    rect(262, 792, 798, 852, TUB_STRIPE)
+    ellipse(530, 822, 118, 26, WHITE)
+    ellipse(530, 822, 96, 18, (255, 196, 214))
+    # rim and the ice-cream surface with big scoops
+    ellipse(530, 700, 292, 62, TUB_DARK)
+    ellipse(530, 692, 278, 56, CREAM)
+    ellipse(372, 676, 108, 48, MINT)
+    ellipse(692, 676, 108, 48, (255, 196, 214))
+    ellipse(530, 668, 120, 50, CREAM)
+    # a few sprinkles, chunky enough to survive shrinking
+    for px, py, pc in ((420, 664, CHERRY), (486, 648, LEAF),
+                       (612, 652, (70, 130, 220)), (668, 682, CHERRY),
+                       (352, 690, (250, 190, 60))):
+        ellipse(px, py, 13, 7, pc)
 
-    # --- milk carton, the witness who points (centre back) ---------------
-    polygon([(520, 470), (560, 412), (632, 412), (664, 470)], MILK_BLUE)
-    rect(520, 470, 664, 742, WHITE)
-    rect(520, 470, 664, 512, MILK_BLUE)
-    ellipse(592, 648, 44, 44, MILK_BLUE)                   # label badge
-    ellipse(592, 640, 17, 22, WHITE)                       # milk drop
-    polygon([(592, 612), (578, 638), (606, 638)], WHITE)
-    eyes(592, 560, 30, 16, look_x=8)                       # glaring right
-    line(548, 528, 576, 540, 8, INK)                       # angry brows
-    line(636, 528, 608, 540, 8, INK)
-    line(574, 600, 612, 592, 7, INK)                       # flat accusing mouth
-    # pointing arm toward the cheese
-    line(656, 596, 712, 622, 20, MILK_BLUE)
-    ellipse(718, 624, 16, 16, WHITE)
-    outline_ellipse(718, 624, 16, 16, 4, MILK_BLUE)
-    line(728, 620, 756, 612, 12, MILK_BLUE)                # pointing finger
-    # other arm on hip
-    line(528, 590, 486, 646, 20, MILK_BLUE)
-    line(486, 646, 522, 668, 20, MILK_BLUE)
+    # splash crown rising where the cherry is about to land
+    ellipse(530, 674, 104, 26, WHITE)
+    ellipse(530, 670, 78, 18, CREAM)
+    for dx, dy, dr in ((-92, 640, 17), (-52, 606, 20), (0, 592, 22),
+                       (52, 606, 20), (92, 640, 17), (-122, 668, 13),
+                       (122, 668, 13)):
+        ellipse(530 + dx, dy, dr, dr * 1.25, WHITE)
+    for dx, dy in ((-70, 562), (70, 562)):
+        ellipse(530 + dx, dy, 11, 15, WHITE)
 
-    # --- cheese wedge, caught (right) ------------------------------------
-    # raised surrender arms behind the body
-    line(730, 640, 676, 522, 20, CHEESE_DARK)
-    line(856, 668, 918, 540, 20, CHEESE_DARK)
-    ellipse(674, 514, 17, 17, CHEESE_DARK)
-    ellipse(920, 532, 17, 17, CHEESE_DARK)
-    # wedge body
-    polygon([(716, 742), (716, 540), (910, 742)], CHEESE)
-    polygon([(716, 742), (716, 540), (770, 742)], CHEESE_DARK)
-    line(716, 540, 910, 742, 7, CHEESE_DARK)
-    # holes
-    for hx, hy, hr in ((762, 640, 20), (828, 700, 24), (768, 712, 14),
-                       (852, 742 - 26, 12)):
-        ellipse(hx, hy, hr, hr * 0.85, CHEESE_DARK)
-    # guilty face: eyes darting back at the cake
-    eyes(798, 596, 27, 15, look_x=-7, wide=True)
-    line(762, 572, 786, 564, 7, INK)                       # worried brows
-    line(834, 572, 810, 564, 7, INK)
-    # frosting smeared all round the mouth — the evidence
-    ellipse(798, 652, 40, 30, CAKE_PINK)
-    ellipse(770, 636, 18, 14, CAKE_PINK)
-    ellipse(828, 640, 16, 13, CAKE_PINK)
-    ellipse(798, 678, 20, 12, CAKE_PINK)
-    ellipse(786, 642, 12, 8, (252, 168, 196))
-    ellipse(798, 650, 15, 11, INK)                         # mouth inside smear
-    ellipse(798, 656, 9, 5, (220, 90, 110))
-    # sweat drops flying
-    for sx, sy in ((716, 512), (884, 520), (742, 470)):
-        polygon([(sx, sy - 20), (sx - 11, sy + 8), (sx + 11, sy + 8)],
-                (110, 190, 240))
-        ellipse(sx, sy + 8, 11, 11, (110, 190, 240))
-    # little feet, mid tiptoe
-    ellipse(752, 748, 26, 11, CHEESE_DARK)
-    ellipse(856, 748, 26, 11, CHEESE_DARK)
+    # the tub lid, tossed aside on the shelf: somebody opened it
+    ellipse(862, 884, 76, 22, TUB_DARK)
+    ellipse(862, 876, 76, 22, TUB)
+    ellipse(862, 868, 26, 12, TUB_DARK)
 
-    # --- frosting footprints, drawn last so the trail reads over the
-    # shelf edge: empty plate -> under the milk -> the cheese's feet
-    trail = [(486, 758), (540, 772), (594, 758), (648, 772), (700, 758)]
-    for fx, fy in trail:
-        ellipse(fx, fy, 24, 13, CAKE_PINK)
-        ellipse(fx - 7, fy - 4, 9, 6, (252, 168, 196))
-        for toe in (-14, 0, 14):
-            ellipse(fx + toe, fy - 17, 7, 7, CAKE_PINK)
+    # --- the cherry, mid-cannonball (the one actor) ---------------------
+    # motion arcs trailing from the board
+    arc(560, 500, 210, 150, math.pi * 1.05, math.pi * 1.55, 9, WHITE, 150)
+    arc(560, 500, 262, 192, math.pi * 1.08, math.pi * 1.48, 7, WHITE, 100)
 
-    # --- eggs gasping in their carton (front left) -----------------------
-    polygon([(128, 946), (128, 812), (330, 812), (330, 946)], (196, 150, 96))
-    rect(128, 884, 330, 946, (170, 126, 76))
-    for i, ex in enumerate((172, 230, 288)):
-        ellipse(ex, 792, 34, 44, EGG)
-        eyes(ex, 786, 13, 9, look_x=4, wide=True)
-        ellipse(ex, 812, 7, 9, INK)
+    cx, cy, r = 530, 408, 118
+    # arms thrown wide, legs tucked: cannonball pose
+    line(cx - 96, cy + 6, cx - 176, cy - 66, 30, CHERRY_DARK)
+    ellipse(cx - 182, cy - 72, 24, 24, CHERRY)
+    line(cx + 96, cy + 6, cx + 176, cy - 66, 30, CHERRY_DARK)
+    ellipse(cx + 182, cy - 72, 24, 24, CHERRY)
+    line(cx - 52, cy + 104, cx - 104, cy + 150, 30, CHERRY_DARK)
+    ellipse(cx - 112, cy + 156, 26, 20, CHERRY)
+    line(cx + 52, cy + 104, cx + 104, cy + 150, 30, CHERRY_DARK)
+    ellipse(cx + 112, cy + 156, 26, 20, CHERRY)
 
-    # --- carrot, second witness (front right) ----------------------------
-    polygon([(742, 812), (800, 812), (771, 946)], CARROT)
-    for gx, gy in ((752, 796), (771, 782), (790, 796)):
-        line(771, 814, gx, gy, 10, GREEN)
-    eyes(771, 852, 14, 9, look_x=-4, wide=True)
-    ellipse(771, 880, 8, 10, INK)
-    line(748, 862, 712, 830, 11, CARROT)                   # pointing too
-    # pickle jar spectating from the door side
-    rounded_rect(852, 812, 930, 946, 14, (150, 210, 150), 200)
-    rect(848, 796, 934, 816, INK)
-    for px in (876, 906):
-        rounded_rect(px - 13, 838, px + 13, 932, 12, GREEN)
-        eyes(px, 866, 0, 0) if False else None
-    eyes(891, 862, 16, 9, look_x=-4, wide=True)
+    ellipse(cx, cy, r, r * 0.96, CHERRY)
+    ellipse(cx, cy + 34, r * 0.82, r * 0.62, CHERRY_DARK, 90)
+    ellipse(cx - 44, cy - 52, 34, 22, CHERRY_LIGHT)
+    ellipse(cx - 56, cy - 62, 14, 9, WHITE)
+    # stem and leaf streaming upward
+    arc(cx + 6, cy - 128, 52, 66, math.pi * 0.95, math.pi * 1.75,
+        15, STEM)
+    polygon([(cx + 30, cy - 168), (cx + 128, cy - 196),
+             (cx + 96, cy - 128), (cx + 34, cy - 128)], LEAF)
+    line(cx + 38, cy - 142, cx + 112, cy - 182, 7, (34, 140, 70))
 
-    # sparkle of the bulb on the shelf edge
-    for sx, sy in ((470, 420), (660, 380), (380, 380)):
-        line(sx - 14, sy, sx + 14, sy, 6, BULB, 200)
-        line(sx, sy - 14, sx, sy + 14, 6, BULB, 200)
+    # face: eyes squeezed shut with joy, huge open grin
+    arc(cx - 46, cy - 16, 26, 20, math.pi * 1.08, math.pi * 1.92, 11, INK)
+    arc(cx + 46, cy - 16, 26, 20, math.pi * 1.08, math.pi * 1.92, 11, INK)
+    ellipse(cx, cy + 42, 44, 36, INK)
+    ellipse(cx, cy + 58, 30, 18, (255, 110, 140))
+    rect(cx - 44, cy + 8, cx + 44, cy + 30, CHERRY)
+    arc(cx, cy + 30, 44, 34, 0.15, math.pi - 0.15, 10, INK)
+    ellipse(cx - 82, cy + 30, 20, 13, CHERRY_LIGHT, 170)
+    ellipse(cx + 82, cy + 30, 20, 13, CHERRY_LIGHT, 170)
 
 
 def downsample():
